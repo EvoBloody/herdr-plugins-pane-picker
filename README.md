@@ -19,7 +19,7 @@ Herdr 的独立 Rust 选择器：完整显示 **workspace → tab → pane**，�
 本仓库为 SHA-256 对象格式。Herdr 0.9.5 的安装器以默认 SHA-1 初始化临时仓库，安装和更新时需要为 Git 指定对象格式：
 
 ```sh
-GIT_DEFAULT_HASH=sha256 herdr plugin install EvoBloody/herdr-plugins-pane-picker --ref feat/pane-picker
+GIT_DEFAULT_HASH=sha256 herdr plugin install EvoBloody/herdr-plugins-pane-picker --ref master
 GIT_DEFAULT_HASH=sha256 herdr plugin update local.pane-picker
 ```
 
