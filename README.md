@@ -10,11 +10,26 @@ Herdr 的独立 Rust 选择器：完整显示 **workspace → tab → pane**，�
 
 ## 安装与入口
 
-运行平台为 macOS / Linux，不支持 Windows；要求 Herdr 0.9.5+，编译要求 Rust / Cargo 1.100+。安装方式为源码构建和本地 link。运行 release 二进制不需要 Python，Python 3 仅用于 PTY 测试。
+运行平台为 macOS / Linux，不支持 Windows；要求 Herdr 0.9.5+。运行 release 二进制不需要 Python，Python 3 仅用于测试。
 
 平台验证范围为 macOS ARM64；Linux 尚未经过实机验证。
 
-获取源码后，先切换到仓库根目录（包含 `Cargo.toml` 和 `herdr-plugin.toml`），再在 Herdr 管理的终端内执行：
+### 从 GitHub 安装（推荐）
+
+本仓库为 SHA-256 对象格式。Herdr 0.9.5 的安装器以默认 SHA-1 初始化临时仓库，安装和更新时需要为 Git 指定对象格式：
+
+```sh
+GIT_DEFAULT_HASH=sha256 herdr plugin install EvoBloody/herdr-plugins-pane-picker --ref feat/pane-picker
+GIT_DEFAULT_HASH=sha256 herdr plugin update local.pane-picker
+```
+
+安装按插件清单执行 `cargo build --release --locked`，需要 Rust / Cargo 1.100+。不指定 `--ref` 时按远端 HEAD（默认分支）安装。
+
+也可全局设置 `git config --global init.defaultObjectFormat sha256` 代替每条命令的前缀；这会使之后所有新建仓库默认 SHA-256，向仍是 SHA-1 的旧仓库推送时会再次出现格式不匹配，按需取舍。
+
+### 源码构建 + 本地 link（开发者）
+
+较新的 Git（实测 2.54）执行 `git clone` 时会自动匹配远端对象格式。克隆后切换到仓库根目录（包含 `Cargo.toml` 和 `herdr-plugin.toml`），在 Herdr 管理的终端内执行：
 
 ```sh
 cargo build --release --locked
@@ -23,7 +38,7 @@ herdr plugin action list --plugin local.pane-picker
 herdr plugin action invoke local.pane-picker.open
 ```
 
-ID 为 `local.pane-picker`，action 为 `open`，pane entrypoint 为 `picker`。默认 popup 宽为屏幕 50%、高 80%；内部保持左树 60%、右预览 40%，快捷码固定在每行右侧，并与右边框留一格空白。采用 link 安装；修改 Rust 源码后需要重新构建。
+ID 为 `local.pane-picker`，action 为 `open`，pane entrypoint 为 `picker`。默认 popup 宽为屏幕 50%、高 80%；内部保持左树 60%、右预览 40%，快捷码固定在每行右侧，并与右边框留一格空白。以 link 方式安装时，修改 Rust 源码后需要重新构建。
 
 如需使用 Ctrl+G 打开插件，在 Herdr 主配置中添加以下动作；若已有同键绑定，请先调整，勿重复定义：
 
