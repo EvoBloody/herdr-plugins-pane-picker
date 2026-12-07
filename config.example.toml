@@ -1,0 +1,15 @@
+# Selection targets: "panes" or "all" (workspace, tab and pane).
+selectable_nodes = "panes"
+
+# Reserve a/b/d/i/w for status filtering; otherwise use them as hint candidates.
+# Traditional terminal aliases such as Ctrl+I/Tab remain excluded.
+status_filters = false
+
+# Popup width as a percentage of the screen (1..100).
+popup_width_percent = 50
+
+# Preview share of the popup width (1..99); the tree uses the remainder.
+preview_width_percent = 40
+
+# Pane information share of preview height (1..99); a divider precedes content.
+preview_info_percent = 15

@@ -1,0 +1,23 @@
+id = "local.pane-picker"
+name = "Pane Picker"
+version = "0.1.0"
+min_herdr_version = "0.9.5"
+description = "Workspace, tab and pane tree with read-only terminal previews"
+platforms = ["macos", "linux"]
+
+[[build]]
+command = ["cargo", "build", "--release", "--locked"]
+
+[[actions]]
+id = "open"
+title = "Open Pane Picker"
+contexts = ["workspace"]
+command = ["./target/release/herdr-pane-picker", "open"]
+
+[[panes]]
+id = "picker"
+title = "Pane Picker"
+placement = "popup"
+width = "50%"
+height = "80%"
+command = ["./target/release/herdr-pane-picker", "run"]

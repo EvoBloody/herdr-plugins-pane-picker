@@ -1,0 +1,26 @@
+[package]
+name = "herdr-pane-picker"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "A tree picker with read-only terminal previews for Herdr"
+
+[dependencies]
+anyhow = "1"
+# Level-triggered polling avoids losing a key readiness edge during SIGWINCH.
+crossterm = { version = "0.29", features = ["use-dev-tty"] }
+rand = "0.8"
+ratatui = { version = "0.30", features = ["unstable-rendered-line-info"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+socket2 = "0.6"
+toml = "0.8"
+unicode-width = "0.2"
+vte = "0.15"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+lto = "thin"
+strip = true
