@@ -53,7 +53,7 @@ fn entry() -> Result<()> {
         if let Some(pane) = preferred {
             extra["PICKER_CALLER_PANE"] = Value::String(pane);
         }
-        client.call("plugin.pane.open",json!({"plugin_id":"local.pane-picker","entrypoint":"picker","placement":"popup","width":format!("{}%", config.popup_width_percent),"height":"80%","env":extra}))?;
+        client.call("plugin.pane.open",json!({"plugin_id":"evo.pane-picker","entrypoint":"picker","placement":"popup","width":format!("{}%", config.popup_width_percent),"height":"80%","env":extra}))?;
         return Ok(());
     }
     runtime::run(client, config, preferred)

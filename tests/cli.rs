@@ -15,7 +15,7 @@ fn open_requests_exact_popup_and_does_not_forward_selected_text() {
         assert_eq!(
             request["params"],
             json!({
-                "plugin_id":"local.pane-picker", "entrypoint":"picker",
+                "plugin_id":"evo.pane-picker", "entrypoint":"picker",
                 "placement":"popup", "width":"50%", "height":"80%",
                 "env":{"PICKER_CALLER_PANE":"w1:p7"}
             })
@@ -83,7 +83,7 @@ fn manifest_matches_release_entrypoints_and_popup_geometry() {
     let text = std::fs::read_to_string(root.join("herdr-plugin.toml"))
         .expect("release manifest is required");
     let manifest: toml::Value = toml::from_str(&text).unwrap();
-    assert_eq!(manifest["id"].as_str(), Some("local.pane-picker"));
+    assert_eq!(manifest["id"].as_str(), Some("evo.pane-picker"));
     assert_eq!(
         manifest["build"][0]["command"].as_array().unwrap(),
         &vec!["cargo", "build", "--release", "--locked"]
