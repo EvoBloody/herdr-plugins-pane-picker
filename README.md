@@ -20,10 +20,10 @@ Herdr 的独立 Rust 选择器：完整显示 **workspace → tab → pane**，�
 
 ```sh
 GIT_DEFAULT_HASH=sha256 herdr plugin install EvoBloody/herdr-plugins-pane-picker --ref master
-GIT_DEFAULT_HASH=sha256 herdr plugin update local.pane-picker
+GIT_DEFAULT_HASH=sha256 herdr plugin update evo.pane-picker
 ```
 
-安装按插件清单执行 `cargo build --release --locked`，需要 Rust / Cargo 1.100+。不指定 `--ref` 时按远端 HEAD（默认分支）安装。
+安装按插件清单执行 `cargo build --release --locked` 并清理编译中间产物（安装体积仅数 MB；更新需重新编译），需要 Rust / Cargo 1.100+。不指定 `--ref` 时按远端 HEAD（默认分支）安装。
 
 也可全局设置 `git config --global init.defaultObjectFormat sha256` 代替每条命令的前缀；这会使之后所有新建仓库默认 SHA-256，向仍是 SHA-1 的旧仓库推送时会再次出现格式不匹配，按需取舍。
 
@@ -34,11 +34,11 @@ GIT_DEFAULT_HASH=sha256 herdr plugin update local.pane-picker
 ```sh
 cargo build --release --locked
 herdr plugin link "$PWD" --enabled
-herdr plugin action list --plugin local.pane-picker
-herdr plugin action invoke local.pane-picker.open
+herdr plugin action list --plugin evo.pane-picker
+herdr plugin action invoke evo.pane-picker.open
 ```
 
-ID 为 `local.pane-picker`，action 为 `open`，pane entrypoint 为 `picker`。默认 popup 宽为屏幕 50%、高 80%；内部保持左树 60%、右预览 40%，快捷码固定在每行右侧，并与右边框留一格空白。以 link 方式安装时，修改 Rust 源码后需要重新构建。
+ID 为 `evo.pane-picker`，action 为 `open`，pane entrypoint 为 `picker`。默认 popup 宽为屏幕 50%、高 80%；内部保持左树 60%、右预览 40%，快捷码固定在每行右侧，并与右边框留一格空白。以 link 方式安装时，修改 Rust 源码后需要重新构建。
 
 如需使用 Ctrl+G 打开插件，在 Herdr 主配置中添加以下动作；若已有同键绑定，请先调整，勿重复定义：
 
@@ -46,7 +46,7 @@ ID 为 `local.pane-picker`，action 为 `open`，pane entrypoint 为 `picker`。
 [[keys.command]]
 key = "ctrl+g"
 type = "plugin_action"
-command = "local.pane-picker.open"
+command = "evo.pane-picker.open"
 description = "Open Pane Picker"
 ```
 
@@ -56,9 +56,9 @@ description = "Open Pane Picker"
 
 ## 配置
 
-用 `herdr plugin config-dir local.pane-picker` 查询。默认文件：
+用 `herdr plugin config-dir evo.pane-picker` 查询。默认文件：
 
-`~/.config/herdr/plugins/config/local.pane-picker/config.toml`
+`~/.config/herdr/plugins/config/evo.pane-picker/config.toml`
 
 第一次打开只在文件不存在时创建默认配置，不覆盖已有文件；错误配置明确报错。修改后重新打开生效，面板没有运行时模式开关。
 
@@ -151,7 +151,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo build --release --locked
 python3 -I tests/pty.py target/release/herdr-pane-picker
-herdr plugin log list --plugin local.pane-picker
+herdr plugin log list --plugin evo.pane-picker
 ```
 
 测试覆盖配置/模型、树与搜索、过滤/状态机、前缀码、真实 Unix socket、ANSI 安全、代次保护、后台队列及 CLI/manifest。PTY 测试仅使用独立伪终端和本地测试 API，覆盖多字母 Ctrl、Ctrl+S/raw/终端恢复、focus 失败不回退、缩放、自动换行、未知/TUI 水平滚动、鼠标滚动隔离及 agent 模式优先级，不操作用户真实 pane。

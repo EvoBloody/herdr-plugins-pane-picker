@@ -1,4 +1,4 @@
-id = "local.pane-picker"
+id = "evo.pane-picker"
 name = "Pane Picker"
 version = "0.1.0"
 min_herdr_version = "0.9.5"
@@ -7,6 +7,11 @@ platforms = ["macos", "linux"]
 
 [[build]]
 command = ["cargo", "build", "--release", "--locked"]
+
+# Intermediate build artifacts outweigh the executable by two orders of
+# magnitude; keep the binary, drop the rest so each installation stays small.
+[[build]]
+command = ["sh", "-c", "find target/release -mindepth 1 -maxdepth 1 ! -name herdr-pane-picker -exec rm -rf {} + 2>/dev/null || true"]
 
 [[actions]]
 id = "open"
