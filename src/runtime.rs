@@ -11,7 +11,7 @@ use crossterm::{
     cursor::{Hide, Show},
     event::{
         self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
-        Event, KeyModifiers, MouseButton, MouseEventKind,
+        Event, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
     },
     execute,
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
@@ -239,6 +239,81 @@ impl Drop for TerminalGuard {
         let _ = disable_raw_mode();
     }
 }
+/// Map a mouse event to a state change and an optional action.
+///
+/// Hovering inside the tree selects the visible row (selectable and matching
+/// only); a left click additionally jumps to it. Scroll events inside the
+/// preview scroll the preview; tree wheel falls back to arrow-key navigation.
+pub fn mouse_action(
+    state: &mut State,
+    preview: &mut PreviewView,
+    areas: ui::Areas,
+    mouse: MouseEvent,
+) -> Option<Action> {
+    let over_preview = mouse.column >= areas.preview.x
+        && mouse.column < areas.preview.right()
+        && mouse.row >= areas.preview.y
+        && mouse.row < areas.preview.bottom();
+    let over_tree = mouse.column >= areas.tree.x
+        && mouse.column < areas.tree.right()
+        && mouse.row >= areas.tree.y
+        && mouse.row < areas.tree.bottom();
+    let row_node = |state: &State, mouse: &MouseEvent| {
+        state
+            .inventory
+            .rows
+            .get(state.scroll + (mouse.row - areas.tree.y) as usize)
+            .filter(|n| state.selectable(n) && state.matches(n))
+            .cloned()
+    };
+    match mouse.kind {
+        MouseEventKind::ScrollUp if over_preview => {
+            if mouse.modifiers.contains(KeyModifiers::SHIFT) {
+                preview.scroll(-4, 0);
+            } else {
+                preview.scroll(0, 3);
+            }
+            None
+        }
+        MouseEventKind::ScrollDown if over_preview => {
+            if mouse.modifiers.contains(KeyModifiers::SHIFT) {
+                preview.scroll(4, 0);
+            } else {
+                preview.scroll(0, -3);
+            }
+            None
+        }
+        MouseEventKind::ScrollLeft if over_preview => {
+            preview.scroll(-4, 0);
+            None
+        }
+        MouseEventKind::ScrollRight if over_preview => {
+            preview.scroll(4, 0);
+            None
+        }
+        MouseEventKind::Moved if over_tree => {
+            if let Some(node) = row_node(state, &mouse) {
+                state.selected = Some(node.id);
+            }
+            None
+        }
+        MouseEventKind::Down(MouseButton::Left) if over_tree => {
+            let node = row_node(state, &mouse)?;
+            state.selected = Some(node.id.clone());
+            state.pending.clear();
+            Some(Action::Focus(Box::new(node)))
+        }
+        MouseEventKind::ScrollDown => {
+            state.handle(event::KeyCode::Down.into());
+            None
+        }
+        MouseEventKind::ScrollUp => {
+            state.handle(event::KeyCode::Up.into());
+            None
+        }
+        _ => None,
+    }
+}
 pub fn run(client: Client, config: Config, preferred: Option<String>) -> Result<()> {
     let background = Background::new(client);
     let _guard = TerminalGuard::enter()?;
@@ -314,55 +389,7 @@ pub fn run(client: Client, config: Config, preferred: Option<String>) -> Result<
                 state.paste(&text);
                 None
             }
-            Event::Mouse(mouse) => {
-                let over_preview = mouse.column >= areas.preview.x
-                    && mouse.column < areas.preview.right()
-                    && mouse.row >= areas.preview.y
-                    && mouse.row < areas.preview.bottom();
-                match mouse.kind {
-                    MouseEventKind::ScrollUp if over_preview => {
-                        if mouse.modifiers.contains(KeyModifiers::SHIFT) {
-                            preview.scroll(-4, 0);
-                        } else {
-                            preview.scroll(0, 3);
-                        }
-                    }
-                    MouseEventKind::ScrollDown if over_preview => {
-                        if mouse.modifiers.contains(KeyModifiers::SHIFT) {
-                            preview.scroll(4, 0);
-                        } else {
-                            preview.scroll(0, -3);
-                        }
-                    }
-                    MouseEventKind::ScrollLeft if over_preview => preview.scroll(-4, 0),
-                    MouseEventKind::ScrollRight if over_preview => preview.scroll(4, 0),
-                    MouseEventKind::Down(MouseButton::Left)
-                        if mouse.column >= areas.tree.x
-                            && mouse.column < areas.tree.right()
-                            && mouse.row >= areas.tree.y
-                            && mouse.row < areas.tree.bottom() =>
-                    {
-                        let index = state.scroll + (mouse.row - areas.tree.y) as usize;
-                        if let Some(node) = state
-                            .inventory
-                            .rows
-                            .get(index)
-                            .filter(|n| state.selectable(n) && state.matches(n))
-                        {
-                            state.selected = Some(node.id.clone());
-                            state.pending.clear();
-                        }
-                    }
-                    MouseEventKind::ScrollDown => {
-                        state.handle(event::KeyCode::Down.into());
-                    }
-                    MouseEventKind::ScrollUp => {
-                        state.handle(event::KeyCode::Up.into());
-                    }
-                    _ => {}
-                }
-                None
-            }
+            Event::Mouse(mouse) => mouse_action(&mut state, &mut preview, areas, mouse),
             _ => None,
         };
         match action {

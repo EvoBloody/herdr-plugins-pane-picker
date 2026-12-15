@@ -168,6 +168,108 @@ fn process_evidence_is_cached_across_preview_refreshes() {
     join.join().unwrap();
 }
 #[test]
+fn mouse_hover_selects_visible_rows_and_left_click_jumps() {
+    use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+    use herdr_pane_picker::state::Action;
+    use herdr_pane_picker::{
+        config::Config, model::Inventory, preview::PreviewView, runtime, state::State, ui,
+    };
+    use ratatui::layout::Rect;
+    use runtime::mouse_action;
+    let snapshot = json!({
+        "workspaces":[{"workspace_id":"w1","number":1,"label":"api","active_tab_id":"w1:t1"}],
+        "tabs":[{"tab_id":"w1:t1","workspace_id":"w1","number":1,"label":"jobs"}],
+        "panes":[
+            {"pane_id":"w1:p1","workspace_id":"w1","tab_id":"w1:t1","label":"terminal","cwd":"/a","agent_status":"idle"},
+            {"pane_id":"w1:p2","workspace_id":"w1","tab_id":"w1:t1","label":"terminal","cwd":"/b","agent_status":"idle"}
+        ],
+        "layouts":[{"tab_id":"w1:t1","focused_pane_id":"w1:p1"}],
+        "agents":[],
+        "focused_pane_id":"w1:p1"
+    });
+    let mut state = State::new(
+        Config::default(),
+        Inventory::from_snapshot(&snapshot).unwrap(),
+        Some("w1:p1".into()),
+    );
+    let mut preview = PreviewView::default();
+    let areas = ui::Areas {
+        tree: Rect::new(1, 6, 82, 27),
+        preview: Rect::new(84, 6, 56, 27),
+    };
+    let mouse = |kind, row| MouseEvent {
+        kind,
+        column: 20,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    // Hovering the w1:p2 row (index 3 → y = tree.y + 3) selects it without jumping.
+    assert!(
+        mouse_action(
+            &mut state,
+            &mut preview,
+            areas,
+            mouse(MouseEventKind::Moved, 9)
+        )
+        .is_none()
+    );
+    assert_eq!(state.selected.as_deref(), Some("w1:p2"));
+    // Parent rows are not selectable and off-list space is a no-op.
+    assert!(
+        mouse_action(
+            &mut state,
+            &mut preview,
+            areas,
+            mouse(MouseEventKind::Moved, 6)
+        )
+        .is_none()
+    );
+    assert_eq!(state.selected.as_deref(), Some("w1:p2"));
+    assert!(
+        mouse_action(
+            &mut state,
+            &mut preview,
+            areas,
+            mouse(MouseEventKind::Moved, 40)
+        )
+        .is_none()
+    );
+    assert_eq!(state.selected.as_deref(), Some("w1:p2"));
+    // Hover outside the tree must not touch the selection.
+    assert!(
+        mouse_action(
+            &mut state,
+            &mut preview,
+            areas,
+            mouse(MouseEventKind::Moved, 3)
+        )
+        .is_none()
+    );
+    assert_eq!(state.selected.as_deref(), Some("w1:p2"));
+    // Left click on the hovered pane jumps to it.
+    match mouse_action(
+        &mut state,
+        &mut preview,
+        areas,
+        mouse(MouseEventKind::Down(MouseButton::Left), 9),
+    ) {
+        Some(Action::Focus(node)) => assert_eq!(node.id, "w1:p2"),
+        other => panic!("left click must jump: {other:?}"),
+    }
+    assert_eq!(state.selected.as_deref(), Some("w1:p2"));
+    // Clicking a parent row neither selects nor jumps.
+    assert!(
+        mouse_action(
+            &mut state,
+            &mut preview,
+            areas,
+            mouse(MouseEventKind::Down(MouseButton::Left), 6)
+        )
+        .is_none()
+    );
+}
+
+#[test]
 fn unavailable_process_metadata_defaults_to_scroll_without_losing_preview() {
     use std::sync::{
         Arc,

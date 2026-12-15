@@ -95,7 +95,9 @@ all 模式的父节点预览其当前活动 pane，并明确标注 `Active pane`
 | Enter | 跳转当前合法目标；无结果不跳转 |
 | Esc | 先取消待续快捷码；否则先清查询、退出搜索模式或关闭 |
 | Ctrl+G / Ctrl+C | 直接关闭 |
-| 左侧鼠标点选 / 滚轮 | 选择条目 / 上下移动目标 |
+| 鼠标在左侧树内移动 | 悬停选中条目，预览跟随切换 |
+| 左键点击左侧树内条目 | 立即跳转该目标 |
+| 左侧树内滚轮 | 上下移动选中目标 |
 | Shift+← / → | 水平滚动 TUI 或未知内容的预览，不切换 workspace |
 | Shift+↑ / ↓ | 上下滚动预览，不切换选中目标 |
 | 鼠标位于右侧预览栏时滚轮 | 纵向滚动预览；Shift+滚轮或横向滚轮可水平滚动 |
@@ -154,7 +156,7 @@ python3 -I tests/pty.py target/release/herdr-pane-picker
 herdr plugin log list --plugin evo.pane-picker
 ```
 
-测试覆盖配置/模型、树与搜索、过滤/状态机、前缀码、真实 Unix socket、ANSI 安全、代次保护、后台队列及 CLI/manifest。PTY 测试仅使用独立伪终端和本地测试 API，覆盖多字母 Ctrl、Ctrl+S/raw/终端恢复、focus 失败不回退、缩放、自动换行、未知/TUI 水平滚动、鼠标滚动隔离及 agent 模式优先级，不操作用户真实 pane。
+测试覆盖配置/模型、树与搜索、过滤/状态机、前缀码、真实 Unix socket、ANSI 安全、代次保护、后台队列及 CLI/manifest。PTY 测试仅使用独立伪终端和本地测试 API，覆盖多字母 Ctrl、Ctrl+S/raw/终端恢复、focus 失败不回退、缩放、自动换行、未知/TUI 水平滚动、鼠标滚动隔离、悬停选中与点击跳转及 agent 模式优先级，不操作用户真实 pane。
 
 ## 已知限制
 

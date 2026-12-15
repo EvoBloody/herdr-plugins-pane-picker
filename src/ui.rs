@@ -16,7 +16,7 @@ const FG: Color = Color::Rgb(192, 202, 245);
 const MUTED: Color = Color::Rgb(146, 157, 187);
 const ACCENT: Color = Color::Rgb(122, 162, 247);
 const EDGE: Color = Color::Rgb(52, 62, 86);
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 pub struct Areas {
     pub tree: Rect,
     pub preview: Rect,

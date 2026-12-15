@@ -334,6 +334,22 @@ class PickerPtyTests(unittest.TestCase):
         f.send(b'\x07')
         self.assertEqual(f.wait_exit(3), 0)
 
+    def test_hover_selects_without_focus_and_left_click_jumps(self):
+        f = self.fixture(count=2)
+        f.read_until('PREVIEW_w1:p1')
+        f.output = b''
+        # Moving the mouse over the second pane row (tree inner starts at row 6)
+        # must select it and switch the preview without focusing anything.
+        f.send(b'\x1b[<35;20;10M')
+        f.read_until('PREVIEW_w1:p2')
+        self.assertFalse(any(c['method'].endswith('.focus') for c in f.calls))
+        # Left click on the same row jumps to the pane and closes the picker.
+        f.send(b'\x1b[<0;20;10M')
+        self.assertEqual(f.wait_exit(3), 0)
+        focus = [c for c in f.calls if c['method'] == 'pane.focus']
+        self.assertEqual(len(focus), 1)
+        self.assertEqual(focus[0]['params'], {'pane_id': 'w1:p2'})
+
     def test_agent_metadata_keeps_scroll_mode_even_when_process_is_a_stream_tool(self):
         f = self.fixture(count=2, process_name='cat', agent_kind='demo-agent',
                          preview_text='LEFT_EDGE' + 'A' * 120 + 'RIGHT_EDGE')
