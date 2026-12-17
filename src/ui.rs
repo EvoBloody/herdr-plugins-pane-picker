@@ -145,12 +145,13 @@ pub fn render(frame: &mut Frame<'_>, state: &mut State, preview: &mut PreviewVie
     .split(sections[3]);
     let tree = render_tree(frame, state, content[0]);
     render_preview(frame, state, preview, content[1]);
+    let idle = state.message.is_empty() && state.pending.is_empty();
     let message = if !state.message.is_empty() {
         clean(&state.message)
     } else if !state.pending.is_empty() {
         format!("Hold Ctrl: {}...", state.pending)
     } else {
-        String::from("Ctrl+letters: quick jump")
+        idle_hints(state.config.status_filters)
     };
     frame.render_widget(
         Paragraph::new(vec![
@@ -158,7 +159,14 @@ pub fn render(frame: &mut Frame<'_>, state: &mut State, preview: &mut PreviewVie
                 "↑/↓ Select  ←/→ Workspace  Enter Jump  Esc Cancel",
                 Style::default().fg(MUTED),
             ),
-            Line::styled(message, Style::default().fg(ACCENT)),
+            Line::styled(
+                message,
+                if idle {
+                    Style::default().fg(MUTED)
+                } else {
+                    Style::default().fg(ACCENT)
+                },
+            ),
         ]),
         sections[4],
     );
@@ -166,6 +174,22 @@ pub fn render(frame: &mut Frame<'_>, state: &mut State, preview: &mut PreviewVie
         tree,
         preview: content[1],
     }
+}
+/// Idle second status line: a terse capability overview, most useful first.
+/// Filter and search keys are only listed while status filters are enabled,
+/// because plain letters then trigger filters instead of searching.
+fn idle_hints(status_filters: bool) -> String {
+    let mut hints = vec![
+        "Ctrl+codes Jump",
+        "Ctrl+G Close",
+        "Hover Select",
+        "Click Jump",
+    ];
+    if status_filters {
+        hints.extend(["a/b/d/i/w Filter", "/ Search"]);
+    }
+    hints.extend(["Wheel Preview", "Shift+Arrows Scroll"]);
+    hints.join(" · ")
 }
 fn render_filters(frame: &mut Frame<'_>, state: &State, area: Rect) {
     let filter = state.filter.as_deref().unwrap_or("all");
@@ -467,6 +491,31 @@ mod tests {
             .map(|c| c.symbol())
             .collect::<String>();
         (text, areas)
+    }
+    #[test]
+    fn idle_hint_surfaces_codes_close_mouse_and_preview_scrolling() {
+        let (s, _) = draw(140, 36, false);
+        for hint in [
+            "Ctrl+codes Jump",
+            "Ctrl+G Close",
+            "Hover Select",
+            "Click Jump",
+            "Wheel Preview",
+            "Shift+Arrows Scroll",
+        ] {
+            assert!(s.contains(hint), "missing {hint}: {s}");
+        }
+        assert!(
+            !s.contains("a/b/d/i/w"),
+            "Filter keys must not be hinted while disabled"
+        );
+    }
+    #[test]
+    fn filter_and_search_keys_are_hinted_only_when_enabled() {
+        let (s, _) = draw(140, 36, true);
+        assert!(s.contains("a/b/d/i/w Filter"), "{s}");
+        assert!(s.contains("/ Search"), "{s}");
+        assert!(s.contains("Ctrl+codes Jump"), "{s}");
     }
     #[test]
     fn wide_screen_has_tree_and_read_only_preview_in_english() {
