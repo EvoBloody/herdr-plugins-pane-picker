@@ -6,6 +6,127 @@ use herdr_pane_picker::{
 };
 use serde_json::json;
 use std::time::{Duration, Instant};
+#[test]
+fn focus_subscription_delivers_loss_and_rejections_are_ignored() {
+    use herdr_pane_picker::client::Client;
+    use std::io::{BufRead, Write};
+    use std::os::unix::net::UnixListener;
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+    use std::thread;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("events.sock");
+    let listener = UnixListener::bind(&path).unwrap();
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        std::io::BufReader::new(&stream)
+            .read_line(&mut line)
+            .unwrap();
+        let request: serde_json::Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(request["method"], "events.subscribe");
+        assert_eq!(
+            request["params"]["subscriptions"],
+            json!([{"type": "pane.focused"}])
+        );
+        stream
+            .write_all(
+                json!({"id": request["id"], "result": {"type": "subscription_started"}})
+                    .to_string()
+                    .as_bytes(),
+            )
+            .unwrap();
+        let _ = stream.write_all(b"\n");
+        stream
+            .write_all(
+                json!({"event": "pane_focused", "data": {"pane_id": "w2:p1", "type": "pane_focused", "workspace_id": "w2"}})
+                    .to_string()
+                    .as_bytes(),
+            )
+            .unwrap();
+        let _ = stream.write_all(b"\n");
+        thread::sleep(Duration::from_millis(400));
+        drop(stream);
+        // Second subscription is rejected by the server.
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        std::io::BufReader::new(&stream)
+            .read_line(&mut line)
+            .unwrap();
+        let request: serde_json::Value = serde_json::from_str(&line).unwrap();
+        stream
+            .write_all(
+                json!({"id": request["id"], "error": {"code": "unsupported", "message": "events unavailable"}})
+                    .to_string()
+                    .as_bytes(),
+            )
+            .unwrap();
+        let _ = stream.write_all(b"\n");
+    });
+    let client = Client::new(path);
+    let mut stream = client
+        .subscribe_pane_focus()
+        .expect("subscription must start against a confirming server");
+    let stop = Arc::new(AtomicBool::new(false));
+    assert!(
+        stream.recv(&stop).is_some(),
+        "a pushed pane_focused frame must surface as focus loss"
+    );
+    assert!(
+        client.subscribe_pane_focus().is_none(),
+        "a rejected subscription must degrade to None instead of failing"
+    );
+    server.join().unwrap();
+}
+
+#[test]
+fn watch_focus_loss_surfaces_a_focus_lost_update() {
+    use herdr_pane_picker::client::Client;
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixListener;
+    use std::thread;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("events.sock");
+    let listener = UnixListener::bind(&path).unwrap();
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(&stream).read_line(&mut line).unwrap();
+        let request: serde_json::Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(request["method"], "events.subscribe");
+        stream
+            .write_all(
+                json!({"id": request["id"], "result": {"type": "subscription_started"}})
+                    .to_string()
+                    .as_bytes(),
+            )
+            .unwrap();
+        let _ = stream.write_all(b"\n");
+        thread::sleep(Duration::from_millis(100));
+        let _ = stream.write_all(
+            json!({"event": "pane_focused", "data": {"pane_id": "w3:pG", "type": "pane_focused", "workspace_id": "w3"}})
+                .to_string()
+                .as_bytes(),
+        );
+        let _ = stream.write_all(b"\n");
+        thread::sleep(Duration::from_millis(400));
+    });
+    let mut background = Background::new(Client::new(path));
+    background.watch_focus_loss();
+    match background
+        .events
+        .recv_timeout(Duration::from_secs(3))
+        .unwrap()
+    {
+        Update::FocusLost => {}
+        _ => panic!("expected a FocusLost update"),
+    }
+    drop(background);
+    server.join().unwrap();
+}
+
 fn node() -> Node {
     Node {
         id: "w1:p1".into(),
