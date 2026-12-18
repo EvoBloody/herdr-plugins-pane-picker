@@ -99,7 +99,6 @@ class Fixture:
         self.temp = tempfile.TemporaryDirectory(prefix='picker-pty-')
         self.root = Path(self.temp.name)
         self.calls = []
-        self.subscriptions = []
         self.fail_focus = fail_focus
         self.process_name = process_name
         self.preview_text = preview_text
@@ -142,23 +141,18 @@ class Fixture:
                 continue
             except OSError:
                 return
-            conn.settimeout(1)
-            try:
-                data = b''
-                while b'\n' not in data:
-                    chunk = conn.recv(8192)
-                    if not chunk:
-                        break
-                    data += chunk
-                request = json.loads(data)
-                self.calls.append(request)
-                method = request['method']
-                if method == 'events.subscribe':
-                    # Event subscriptions stay open; the test pushes frames later.
-                    conn.sendall((json.dumps({'id': request['id'], 'result': {'type': 'subscription_started'}}) + '\n').encode())
-                    self.subscriptions.append(conn)
-                    continue
-                with conn:
+            with conn:
+                conn.settimeout(1)
+                try:
+                    data = b''
+                    while b'\n' not in data:
+                        chunk = conn.recv(8192)
+                        if not chunk:
+                            break
+                        data += chunk
+                    request = json.loads(data)
+                    self.calls.append(request)
+                    method = request['method']
                     if method == 'session.snapshot':
                         result = {'snapshot': self.snapshot, 'type': 'session_snapshot'}
                     elif method == 'pane.process_info':
@@ -174,14 +168,8 @@ class Fixture:
                     else:
                         result = {'type': 'unexpected'}
                     conn.sendall((json.dumps({'id': request['id'], 'result': result}) + '\n').encode())
-            except (OSError, ValueError):
-                pass
-
-    def push_focus_event(self, pane_id='w3:pG'):
-        """Simulate the server pushing a pane_focused frame to subscribers."""
-        frame = json.dumps({'event': 'pane_focused', 'data': {'pane_id': pane_id, 'type': 'pane_focused', 'workspace_id': 'w3'}}) + '\n'
-        for conn in self.subscriptions:
-            conn.sendall(frame.encode())
+                except (OSError, ValueError):
+                    pass
 
     def read_until(self, text, timeout=4):
         end = time.monotonic() + timeout
@@ -237,11 +225,6 @@ class Fixture:
                 self.wait_exit(2)
         self.stop.set()
         self.listener.close()
-        for conn in self.subscriptions:
-            try:
-                conn.close()
-            except OSError:
-                pass
         self.thread.join(timeout=2)
         os.close(self.master)
         os.close(self.slave)
@@ -313,7 +296,7 @@ class PickerPtyTests(unittest.TestCase):
         f.read_until('Terminal preview')
         f.send(b'\x07')
         self.assertEqual(f.wait_exit(3), 0)
-        self.assertTrue(all(c['method'] in ('session.snapshot', 'pane.read', 'pane.process_info', 'events.subscribe') for c in f.calls))
+        self.assertTrue(all(c['method'] in ('session.snapshot', 'pane.read', 'pane.process_info') for c in f.calls))
 
     def test_text_preview_wraps_long_output_without_modifying_target(self):
         f = self.fixture(count=2, process_name='cat', preview_text='word ' * 300 + 'RIGHT_EDGE')
@@ -321,7 +304,7 @@ class PickerPtyTests(unittest.TestCase):
         f.read_until('wrap')
         f.send(b'\x07')
         self.assertEqual(f.wait_exit(3), 0)
-        self.assertTrue(all(c['method'] in ('session.snapshot', 'pane.read', 'pane.process_info', 'events.subscribe') for c in f.calls))
+        self.assertTrue(all(c['method'] in ('session.snapshot', 'pane.read', 'pane.process_info') for c in f.calls))
 
     def test_shift_right_scrolls_tui_and_unknown_without_changing_selection(self):
         for process_name in ('nvim', 'unknown-app'):
@@ -366,15 +349,6 @@ class PickerPtyTests(unittest.TestCase):
         focus = [c for c in f.calls if c['method'] == 'pane.focus']
         self.assertEqual(len(focus), 1)
         self.assertEqual(focus[0]['params'], {'pane_id': 'w1:p2'})
-
-    def test_focus_loss_event_closes_the_picker(self):
-        f = self.fixture(count=2)
-        f.read_until('PREVIEW_w1:p1')
-        # The picker subscribes to pane focus changes on startup; when Herdr
-        # pushes pane_focused (focus moved to another pane), it closes itself.
-        self.assertTrue(any(c['method'] == 'events.subscribe' for c in f.calls))
-        f.push_focus_event('w3:pG')
-        self.assertEqual(f.wait_exit(3), 0)
 
     def test_agent_metadata_keeps_scroll_mode_even_when_process_is_a_stream_tool(self):
         f = self.fixture(count=2, process_name='cat', agent_kind='demo-agent',

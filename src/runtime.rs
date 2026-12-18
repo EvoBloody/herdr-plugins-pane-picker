@@ -18,12 +18,11 @@ use crossterm::{
 };
 use ratatui::{Terminal, backend::CrosstermBackend, text::Line};
 use serde_json::{Value, json};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::{
     io,
     sync::{
         Arc, Condvar, Mutex,
-        mpsc::{self, Receiver, Sender},
+        mpsc::{self, Receiver},
     },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
@@ -38,7 +37,6 @@ pub enum Update {
         result: Result<Vec<Line<'static>>, String>,
     },
     Focused(Result<(), String>),
-    FocusLost,
 }
 #[derive(Default)]
 struct Jobs {
@@ -55,12 +53,8 @@ enum Job {
 }
 pub struct Background {
     pub events: Receiver<Update>,
-    sender: Sender<Update>,
-    client: Client,
     shared: Shared,
     workers: Vec<JoinHandle<()>>,
-    focus_watch: Option<JoinHandle<()>>,
-    stop: Arc<AtomicBool>,
 }
 impl Background {
     pub fn new(client: Client) -> Self {
@@ -82,31 +76,9 @@ impl Background {
         }
         Self {
             events,
-            sender: tx,
-            client,
             shared,
             workers,
-            focus_watch: None,
-            stop: Arc::new(AtomicBool::new(false)),
         }
-    }
-    /// Watch Herdr focus changes on a dedicated subscription: any pane being
-    /// focused means the popup lost focus, so the picker should close.
-    /// Unsupported servers degrade to no-op (feature silently unavailable).
-    pub fn watch_focus_loss(&mut self) {
-        let sender = self.sender.clone();
-        let client = self.client.clone();
-        let stop = Arc::clone(&self.stop);
-        self.focus_watch = Some(thread::spawn(move || {
-            let Some(mut stream) = client.subscribe_pane_focus() else {
-                return;
-            };
-            while stream.recv(&stop).is_some() {
-                if sender.send(Update::FocusLost).is_err() {
-                    return;
-                }
-            }
-        }));
     }
     pub fn snapshot(&self) {
         self.shared.0.lock().unwrap().snapshot = true;
@@ -123,12 +95,8 @@ impl Background {
 }
 impl Drop for Background {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
         self.shared.0.lock().unwrap().stop = true;
         self.shared.1.notify_all();
-        if let Some(watch) = self.focus_watch.take() {
-            let _ = watch.join();
-        }
         for worker in self.workers.drain(..) {
             let _ = worker.join();
         }
@@ -347,8 +315,7 @@ pub fn mouse_action(
     }
 }
 pub fn run(client: Client, config: Config, preferred: Option<String>) -> Result<()> {
-    let mut background = Background::new(client);
-    background.watch_focus_loss();
+    let background = Background::new(client);
     let _guard = TerminalGuard::enter()?;
     let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))
         .context("Cannot initialize terminal renderer")?;
@@ -396,7 +363,6 @@ pub fn run(client: Client, config: Config, preferred: Option<String>) -> Result<
                     state.message = format!("Jump failed: {error}");
                     background.snapshot();
                 }
-                Update::FocusLost => return Ok(()),
             }
         }
         if last_snapshot.elapsed() >= Duration::from_millis(1500) {
